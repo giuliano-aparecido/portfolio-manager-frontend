@@ -50,8 +50,6 @@ export default function PassiveInvestmentPage() {
       type: row.type,
       currency: row.currency,
       notes: row.notes,
-      gainLossPct: row.gainLossPct,
-      gainLossUpdatedAt: row.gainLossUpdatedAt ? String(row.gainLossUpdatedAt) : null,
     }
   }
 
@@ -90,6 +88,7 @@ export default function PassiveInvestmentPage() {
 
       {showAddForm && (
         <PassiveInvestmentForm
+          key="add"
           onSaved={handleSaved}
           onCancel={() => setShowAddForm(false)}
         />
@@ -97,6 +96,7 @@ export default function PassiveInvestmentPage() {
 
       {editingRow && (
         <PassiveInvestmentForm
+          key={editingRow.id}
           existing={toExisting(editingRow)}
           onSaved={handleSaved}
           onCancel={() => setEditingRow(null)}
@@ -119,8 +119,8 @@ export default function PassiveInvestmentPage() {
             </div>
             <div className="bg-white rounded-lg shadow p-4 max-w-xs">
               <div className="text-xs text-gray-500 uppercase">Total Unrealized G/L</div>
-              <div className={`text-lg font-mono font-semibold ${data.rows.some((r) => r.gainLossPct != null) ? gainClass(data.totalUnrealizedGainCHF) : 'text-gray-900'}`}>
-                {data.rows.some((r) => r.gainLossPct != null) ? `${fmt(data.totalUnrealizedGainCHF)} CHF` : '—'}
+              <div className={`text-lg font-mono font-semibold ${gainClass(data.totalUnrealizedGainCHF)}`}>
+                {fmt(data.totalUnrealizedGainCHF)} CHF
               </div>
             </div>
           </div>
@@ -131,8 +131,7 @@ export default function PassiveInvestmentPage() {
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold text-gray-900">Name</th>
                   <th className="px-4 py-3 text-left font-semibold text-gray-900">Type</th>
-                  <th className="px-4 py-3 text-left font-semibold text-gray-900">Currency</th>
-                  <th className="px-4 py-3 text-right font-semibold text-gray-900">Market Value (native)</th>
+                  <th className="px-4 py-3 text-left font-semibold text-gray-900">Currencies</th>
                   <th className="px-4 py-3 text-right font-semibold text-gray-900">Market Value (CHF)</th>
                   <th className="px-4 py-3 text-right font-semibold text-gray-900">Unrealized G/L (CHF)</th>
                   <th className="px-4 py-3 text-left font-semibold text-gray-900">Notes</th>
@@ -148,11 +147,10 @@ export default function PassiveInvestmentPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-gray-600">{r.type}</td>
-                    <td className="px-4 py-3 text-gray-600">{r.currency}</td>
-                    <td className="px-4 py-3 text-right font-mono text-gray-900">{fmt(r.marketValueNative)}</td>
+                    <td className="px-4 py-3 text-gray-600">{r.currencies.join(', ')}</td>
                     <td className="px-4 py-3 text-right font-mono text-gray-900">{fmt(r.marketValueCHF)}</td>
-                    <td className={`px-4 py-3 text-right font-mono ${r.gainLossPct != null ? gainClass(r.unrealizedGainCHF) : 'text-gray-400'}`}>
-                      {r.gainLossPct != null ? fmt(r.unrealizedGainCHF) : '—'}
+                    <td className={`px-4 py-3 text-right font-mono ${gainClass(r.unrealizedGainCHF)}`}>
+                      {fmt(r.unrealizedGainCHF)}
                     </td>
                     <td className="px-4 py-3 text-gray-600">{r.notes || ''}</td>
                     <td className="px-4 py-3 text-right">
@@ -173,7 +171,7 @@ export default function PassiveInvestmentPage() {
                 ))}
                 {data.rows.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                    <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
                       No passive investments yet.
                     </td>
                   </tr>

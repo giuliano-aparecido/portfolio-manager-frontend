@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmt, fmtPct, gainClass, historyCaption } from './format'
+import { fmt, fmtOrDash, fmtPct, gainClass, historyCaption } from './format'
 
 describe('fmt', () => {
   it('formats with Swiss thousands separators and 2 decimal places', () => {
@@ -13,6 +13,17 @@ describe('fmt', () => {
 
   it('formats negative numbers', () => {
     expect(fmt(-42.1)).toBe('-42.10')
+  })
+})
+
+describe('fmtOrDash', () => {
+  it('formats a number like fmt', () => {
+    expect(fmtOrDash(1234.5)).toBe("1'234.50")
+  })
+
+  it('shows an em dash for a missing figure instead of NaN or a crash', () => {
+    expect(fmtOrDash(null)).toBe('—')
+    expect(fmtOrDash(undefined)).toBe('—')
   })
 })
 

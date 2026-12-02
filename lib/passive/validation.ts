@@ -10,3 +10,5 @@ export type PassiveTxnType = (typeof PASSIVE_TXN_TYPES)[number]
 
 export const RECURRING_FREQUENCIES = ['WEEKLY', 'MONTHLY', 'YEARLY'] as const
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number]
+
+export const DEFAULT_PASSIVE_CURRENCY: Currency = 'CHF'

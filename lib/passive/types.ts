@@ -2,12 +2,14 @@ export interface PassiveTransactionRow {
   id: number
   date: string
   type: string
+  currency: string
   amountNative: number
   notes: string | null
 }
 
 export interface PassiveRecurringDepositInfo {
   id: number
+  currency: string
   amountNative: number
   startDate: string
   frequency: string
@@ -15,21 +17,34 @@ export interface PassiveRecurringDepositInfo {
   notes: string | null
 }
 
+export interface PassiveBalance {
+  currency: string
+  costBasisNative: number
+  marketValueNative: number
+  unrealizedGainNative: number
+  gainLossPct: number | null
+  gainLossUpdatedAt: string | null
+  fxRateToCHF: number | null
+  costBasisCHF: number | null
+  marketValueCHF: number | null
+  unrealizedGainCHF: number | null
+  fxError: string | null
+}
+
+export interface GainLossForCurrency {
+  currency: string
+  gainLossPct: number | null
+}
+
 export interface PassiveInvestmentDetail {
   id: number
   name: string
   type: string
   currency: string
-  costBasisNative: number
   costBasisCHF: number
-  marketValueNative: number
   marketValueCHF: number
-  unrealizedGainNative: number
   unrealizedGainCHF: number
-  gainLossPct: number | null
-  gainLossUpdatedAt: string | null
-  fxRateToCHF: number | null
-  fxError: string | null
+  balances: PassiveBalance[]
   notes: string | null
   transactions: PassiveTransactionRow[]
   recurringDeposit: PassiveRecurringDepositInfo | null
@@ -40,14 +55,10 @@ export interface PassiveInvestmentRollupRow {
   name: string
   type: string
   currency: string
-  costBasisNative: number
+  currencies: string[]
   costBasisCHF: number
-  marketValueNative: number
   marketValueCHF: number
-  unrealizedGainNative: number
   unrealizedGainCHF: number
-  gainLossPct: number | null
-  gainLossUpdatedAt: string | null
   notes: string | null
 }
 

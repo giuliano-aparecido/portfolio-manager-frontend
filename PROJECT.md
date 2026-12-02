@@ -15,7 +15,10 @@ differently:
 - **Passive investments** (`/passive`, `/passive/[id]`) — cash accounts,
   pension funds, investment funds with no live price; valued via a
   deposit/withdrawal ledger plus an optional manually-entered gain/loss
-  percentage.
+  percentage. One investment can hold several currencies: each transaction
+  and recurring-deposit rule carries its own currency (form default CHF),
+  gain/loss % is entered per currency, and the detail page shows a
+  per-currency breakdown plus a CHF total. `/passive` and `/` stay CHF-only.
 
 `/` (Overview) shows both portfolios' totals side by side.
 

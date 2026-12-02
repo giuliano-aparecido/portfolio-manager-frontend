@@ -6,8 +6,9 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { apiFetch } from '@/lib/apiFetch'
 import { runApiAction } from '@/lib/apiAction'
-import { fmt, gainClass } from '@/lib/format'
-import type { PassiveInvestmentDetail, PassiveTransactionRow } from '@/lib/passive/types'
+import { fmt, fmtOrDash, fmtPct, gainClass } from '@/lib/format'
+import { balancesWithFxError, chfTotalsLabel, gainPercent } from '@/lib/passive/balances'
+import type { PassiveBalance, PassiveInvestmentDetail, PassiveTransactionRow } from '@/lib/passive/types'
 import PassiveInvestmentForm from '@/components/PassiveInvestmentForm'
 import PassiveTransactionForm from '@/components/PassiveTransactionForm'
 import RecurringDepositForm from '@/components/RecurringDepositForm'
@@ -15,7 +16,28 @@ import { useAuthGatedEffect } from '@/lib/useAuthGatedEffect'
 import { sortRows, useSortState } from '@/lib/sortRows'
 import SortHeader from '@/components/SortHeader'
 
-type SortKey = 'date' | 'type' | 'amount'
+type SortKey = 'date' | 'type' | 'currency' | 'amount'
+
+function BalanceRow({ balance }: { balance: PassiveBalance }) {
+  const gainPct = gainPercent(balance.unrealizedGainNative, balance.costBasisNative)
+  return (
+    <tr>
+      <td className="px-4 py-3 text-gray-900">{balance.currency}</td>
+      <td className="px-4 py-3 text-right font-mono text-gray-900">{fmt(balance.costBasisNative)}</td>
+      <td className="px-4 py-3 text-right font-mono text-gray-900">{fmt(balance.marketValueNative)}</td>
+      <td className={`px-4 py-3 text-right font-mono ${gainClass(balance.unrealizedGainNative)}`}>
+        {fmt(balance.unrealizedGainNative)}
+      </td>
+      <td className={`px-4 py-3 text-right font-mono ${gainClass(gainPct ?? 0)}`}>{fmtPct(gainPct)}</td>
+      <td className="px-4 py-3 text-right font-mono text-gray-900">
+        {balance.fxRateToCHF != null ? balance.fxRateToCHF.toFixed(4) : '—'}
+      </td>
+      <td className="px-4 py-3 text-right font-mono text-gray-900">
+        {balance.fxError ? <span className="text-yellow-700">FX error</span> : fmtOrDash(balance.marketValueCHF)}
+      </td>
+    </tr>
+  )
+}
 
 export default function PassiveInvestmentDetailPage() {
   const { status } = useSession()
@@ -105,8 +127,12 @@ export default function PassiveInvestmentDetailPage() {
   const sortedTransactions = sortRows(data.transactions, txnSortKey, txnSortDir, {
     date: (t: PassiveTransactionRow) => t.date,
     type: (t: PassiveTransactionRow) => t.type,
+    currency: (t: PassiveTransactionRow) => t.currency,
     amount: (t: PassiveTransactionRow) => t.amountNative,
   })
+
+  const totalGainPct = gainPercent(data.unrealizedGainCHF, data.costBasisCHF)
+  const hasFxFailures = balancesWithFxError(data.balances).length > 0
 
   return (
     <div className="max-w-6xl mx-auto p-6">
@@ -118,7 +144,7 @@ export default function PassiveInvestmentDetailPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{data.name}</h1>
           <p className="text-sm text-gray-500">
-            {data.type} · {data.currency}
+            {data.type} · {data.balances.map((b) => b.currency).join(', ') || data.currency}
           </p>
         </div>
         <div className="flex gap-2">
@@ -142,15 +168,15 @@ export default function PassiveInvestmentDetailPage() {
 
       {showEditInvestment && (
         <PassiveInvestmentForm
+          key={data.id}
           existing={{
             id: data.id,
             name: data.name,
             type: data.type,
             currency: data.currency,
             notes: data.notes,
-            gainLossPct: data.gainLossPct,
-            gainLossUpdatedAt: data.gainLossUpdatedAt,
           }}
+          balances={data.balances}
           onSaved={handleFormSaved}
           onCancel={() => setShowEditInvestment(false)}
           onDeleted={() => router.push('/passive')}
@@ -159,8 +185,8 @@ export default function PassiveInvestmentDetailPage() {
 
       {showAddTransaction && (
         <PassiveTransactionForm
+          key="add"
           investmentId={data.id}
-          currency={data.currency}
           onSaved={handleFormSaved}
           onCancel={() => setShowAddTransaction(false)}
         />
@@ -168,12 +194,13 @@ export default function PassiveInvestmentDetailPage() {
 
       {editingTxn && (
         <PassiveTransactionForm
+          key={editingTxn.id}
           investmentId={data.id}
-          currency={data.currency}
           existing={{
             id: editingTxn.id,
             date: editingTxn.date,
             type: editingTxn.type,
+            currency: editingTxn.currency,
             amountNative: editingTxn.amountNative,
             notes: editingTxn.notes,
           }}
@@ -184,63 +211,72 @@ export default function PassiveInvestmentDetailPage() {
 
       {error && <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-md text-red-800 text-sm">{error}</div>}
 
+      {hasFxFailures && (
+        <div className="mb-2 text-xs text-gray-500">Totals exclude currencies without a live FX rate.</div>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <div className="bg-white rounded-lg shadow p-4">
-          <div className="text-xs text-gray-500 uppercase">Cost Basis</div>
-          <div className="text-lg font-mono font-semibold text-gray-900">
-            {fmt(data.costBasisNative)} {data.currency}
-          </div>
-          <div className="text-xs text-gray-600 font-mono mt-1">{fmt(data.costBasisCHF)} CHF</div>
+          <div className="text-xs text-gray-500 uppercase">Total Cost Basis</div>
+          <div className="text-lg font-mono font-semibold text-gray-900">{fmt(data.costBasisCHF)} CHF</div>
         </div>
-        {data.gainLossPct != null && (
-          <>
-            <div className="bg-white rounded-lg shadow p-4">
-              <div className="text-xs text-gray-500 uppercase">Market Value</div>
-              <div className="text-lg font-mono font-semibold text-gray-900">
-                {fmt(data.marketValueNative)} {data.currency}
-              </div>
-              <div className="text-xs text-gray-600 font-mono mt-1">{fmt(data.marketValueCHF)} CHF</div>
-            </div>
-            <div className="bg-white rounded-lg shadow p-4">
-              <div className="text-xs text-gray-500 uppercase">Unrealized G/L</div>
-              <div className={`text-lg font-mono font-semibold ${gainClass(data.unrealizedGainNative)}`}>
-                {fmt(data.unrealizedGainNative)} {data.currency}
-              </div>
-              <div className={`text-xs font-mono mt-1 ${gainClass(data.unrealizedGainCHF)}`}>{fmt(data.unrealizedGainCHF)} CHF</div>
-            </div>
-            <div className="bg-white rounded-lg shadow p-4">
-              <div className="text-xs text-gray-500 uppercase">Unrealized G/L %</div>
-              {data.costBasisNative > 0 ? (
-                <>
-                  <div className={`text-lg font-mono font-semibold ${gainClass((data.unrealizedGainNative / data.costBasisNative) * 100)}`}>
-                    {((data.unrealizedGainNative / data.costBasisNative) * 100).toFixed(2)}%
-                  </div>
-                  <div className={`text-xs font-mono mt-1 ${gainClass((data.unrealizedGainCHF / data.costBasisCHF) * 100)}`}>
-                    CHF: {((data.unrealizedGainCHF / data.costBasisCHF) * 100).toFixed(2)}%
-                  </div>
-                </>
-              ) : (
-                <div className="text-lg font-mono font-semibold text-gray-900">—</div>
-              )}
-            </div>
-          </>
-        )}
+        <div className="bg-white rounded-lg shadow p-4">
+          <div className="text-xs text-gray-500 uppercase">Total Market Value</div>
+          <div className="text-lg font-mono font-semibold text-gray-900">{fmt(data.marketValueCHF)} CHF</div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4">
+          <div className="text-xs text-gray-500 uppercase">Total Unrealized G/L</div>
+          <div className={`text-lg font-mono font-semibold ${gainClass(data.unrealizedGainCHF)}`}>
+            {fmt(data.unrealizedGainCHF)} CHF
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4">
+          <div className="text-xs text-gray-500 uppercase">Total Unrealized G/L %</div>
+          <div className={`text-lg font-mono font-semibold ${gainClass(totalGainPct ?? 0)}`}>{fmtPct(totalGainPct)}</div>
+        </div>
       </div>
 
-      {data.fxError && (
-        <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-md text-yellow-800 text-sm">
-          Live FX rate unavailable: {data.fxError}
+      <div className="bg-white rounded-lg shadow overflow-x-auto mb-8">
+        <div className="px-4 py-2 text-xs font-semibold text-gray-500 uppercase border-b">Balances by currency</div>
+        <table className="w-full text-sm">
+          <thead className="bg-gray-100 border-b-2 border-gray-200">
+            <tr>
+              <th className="px-4 py-3 text-left font-semibold text-gray-900">Currency</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">Cost Basis</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">Market Value</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">Unrealized G/L</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">G/L %</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">FX rate</th>
+              <th className="px-4 py-3 text-right font-semibold text-gray-900">Value (CHF)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {data.balances.map((b) => (
+              <BalanceRow key={b.currency} balance={b} />
+            ))}
+            <tr className="bg-gray-50 font-semibold">
+              <td className="px-4 py-3 text-gray-900">{chfTotalsLabel(data.balances)}</td>
+              <td colSpan={5} />
+              <td className="px-4 py-3 text-right font-mono text-gray-900">{fmt(data.marketValueCHF)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {balancesWithFxError(data.balances).map((b) => (
+        <div key={b.currency} className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-md text-yellow-800 text-sm">
+          Live FX rate unavailable for {b.currency}: {b.fxError}
         </div>
-      )}
+      ))}
 
       {showRecurringForm ? (
         <RecurringDepositForm
+          key={data.recurringDeposit?.id ?? 'new'}
           investmentId={data.id}
-          currency={data.currency}
           existing={
             data.recurringDeposit
               ? {
                   id: data.recurringDeposit.id,
+                  currency: data.recurringDeposit.currency,
                   amountNative: data.recurringDeposit.amountNative,
                   startDate: data.recurringDeposit.startDate,
                   frequency: data.recurringDeposit.frequency,
@@ -266,7 +302,7 @@ export default function PassiveInvestmentDetailPage() {
             </div>
           </div>
           <div className="text-gray-900">
-            {fmt(data.recurringDeposit.amountNative)} {data.currency} · {data.recurringDeposit.frequency} · starts{' '}
+            {fmt(data.recurringDeposit.amountNative)} {data.recurringDeposit.currency} · {data.recurringDeposit.frequency} · starts{' '}
             {data.recurringDeposit.startDate.slice(0, 10)}
             {data.recurringDeposit.endDate && <> · ends {data.recurringDeposit.endDate.slice(0, 10)}</>}
           </div>
@@ -295,6 +331,7 @@ export default function PassiveInvestmentDetailPage() {
             <tr>
               <th className="px-4 py-3 text-left"><SortHeader label="Date" active={txnSortKey === 'date'} dir={txnSortDir} onClick={() => toggleTxnSort('date')} /></th>
               <th className="px-4 py-3 text-left"><SortHeader label="Type" active={txnSortKey === 'type'} dir={txnSortDir} onClick={() => toggleTxnSort('type')} /></th>
+              <th className="px-4 py-3 text-left"><SortHeader label="Currency" active={txnSortKey === 'currency'} dir={txnSortDir} onClick={() => toggleTxnSort('currency')} /></th>
               <th className="px-4 py-3 text-right"><SortHeader label="Amount" active={txnSortKey === 'amount'} dir={txnSortDir} onClick={() => toggleTxnSort('amount')} align="right" /></th>
               <th className="px-4 py-3 text-left font-semibold text-gray-900">Note</th>
               <th className="px-4 py-3 text-right font-semibold text-gray-900">Actions</th>
@@ -305,8 +342,9 @@ export default function PassiveInvestmentDetailPage() {
               <tr key={t.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 text-gray-900">{t.date.slice(0, 10)}</td>
                 <td className="px-4 py-3 text-gray-900">{t.type}</td>
+                <td className="px-4 py-3 text-gray-900">{t.currency}</td>
                 <td className="px-4 py-3 text-right font-mono text-gray-900">
-                  {fmt(t.amountNative)} {data.currency}
+                  {fmt(t.amountNative)} {t.currency}
                 </td>
                 <td className="px-4 py-3 text-gray-600">{t.notes || ''}</td>
                 <td className="px-4 py-3 text-right">
@@ -327,7 +365,7 @@ export default function PassiveInvestmentDetailPage() {
             ))}
             {data.transactions.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   No transactions yet.
                 </td>
               </tr>

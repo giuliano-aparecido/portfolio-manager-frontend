@@ -3,10 +3,12 @@
 import { useState } from 'react'
 import { apiFetch } from '@/lib/apiFetch'
 import { runApiAction } from '@/lib/apiAction'
-import { RECURRING_FREQUENCIES } from '@/lib/passive/validation'
+import { DEFAULT_PASSIVE_CURRENCY, RECURRING_FREQUENCIES } from '@/lib/passive/validation'
+import CurrencySelect from '@/components/CurrencySelect'
 
 export interface ExistingRecurringDeposit {
   id: number
+  currency: string
   amountNative: number
   startDate: string
   frequency: string
@@ -20,18 +22,17 @@ function toDateInput(iso: string) {
 
 export default function RecurringDepositForm({
   investmentId,
-  currency,
   existing,
   onSaved,
   onCancel,
 }: {
   investmentId: number
-  currency: string
   existing?: ExistingRecurringDeposit
   onSaved: () => void
   onCancel: () => void
 }) {
   const isEdit = !!existing
+  const [currency, setCurrency] = useState(existing?.currency || DEFAULT_PASSIVE_CURRENCY)
   const [amountNative, setAmountNative] = useState(existing?.amountNative != null ? String(existing.amountNative) : '')
   const [startDate, setStartDate] = useState(() =>
     existing ? toDateInput(existing.startDate) : new Date().toISOString().slice(0, 10)
@@ -46,6 +47,7 @@ export default function RecurringDepositForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const body = {
+      currency,
       amountNative: Number(amountNative),
       frequency,
       startDate,
@@ -88,6 +90,12 @@ export default function RecurringDepositForm({
       {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-red-800 text-sm">{error}</div>}
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
+        <div>
+          <label htmlFor="recurring-deposit-currency" className="block text-xs font-medium text-gray-600 mb-1">
+            Currency
+          </label>
+          <CurrencySelect id="recurring-deposit-currency" value={currency} onChange={setCurrency} />
+        </div>
         <div>
           <label htmlFor="recurring-deposit-amount" className="block text-xs font-medium text-gray-600 mb-1">
             Amount ({currency})
