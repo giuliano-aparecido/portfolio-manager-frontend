@@ -22,6 +22,6 @@ export function balancesWithFxError(balances: PassiveBalance[]): PassiveBalance[
   return balances.filter((b) => b.fxError)
 }
 
-export function chfTotalsLabel(balances: PassiveBalance[]): string {
-  return balancesWithFxError(balances).length > 0 ? 'Total (CHF, excl. FX failures)' : 'Total (CHF)'
+export function chfTotalsLabel(hasFxFailures: boolean): string {
+  return hasFxFailures ? 'Total (CHF, excl. FX failures)' : 'Total (CHF)'
 }

@@ -35,7 +35,12 @@ describe('gainPercent', () => {
   })
 })
 
-describe('balancesWithFxError with unconverted CHF figures', () => {
+describe('balancesWithFxError', () => {
+  it('returns only the balances whose FX rate could not be fetched', () => {
+    const failing = balance({ currency: 'USD', fxError: 'rate unavailable' })
+    expect(balancesWithFxError([balance({}), failing])).toEqual([failing])
+  })
+
   it('keeps a balance whose CHF figures are all null', () => {
     const failing = balance({
       currency: 'USD',
@@ -77,21 +82,12 @@ describe('toGainLossByCurrency', () => {
   })
 })
 
-describe('balancesWithFxError', () => {
-  it('returns only the balances whose FX rate could not be fetched', () => {
-    const failing = balance({ currency: 'USD', fxError: 'rate unavailable' })
-    expect(balancesWithFxError([balance({}), failing])).toEqual([failing])
-  })
-})
-
 describe('chfTotalsLabel', () => {
   it('is plain when every currency converted', () => {
-    expect(chfTotalsLabel([balance({})])).toBe('Total (CHF)')
+    expect(chfTotalsLabel(false)).toBe('Total (CHF)')
   })
 
   it('says FX failures are excluded when a currency could not be converted', () => {
-    expect(chfTotalsLabel([balance({}), balance({ currency: 'EUR', fxError: 'down' })])).toBe(
-      'Total (CHF, excl. FX failures)'
-    )
+    expect(chfTotalsLabel(true)).toBe('Total (CHF, excl. FX failures)')
   })
 })

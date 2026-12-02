@@ -23,3 +23,7 @@ export function historyCaption(spanDays: number | null | undefined) {
 export function gainClass(n: number) {
   return n >= 0 ? 'text-green-700' : 'text-red-700'
 }
+
+export function toDateInput(iso: string) {
+  return iso.slice(0, 10)
+}
