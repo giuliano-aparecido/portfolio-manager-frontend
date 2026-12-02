@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import { apiFetch } from '@/lib/apiFetch'
 import { runApiAction } from '@/lib/apiAction'
-import { PASSIVE_TXN_TYPES } from '@/lib/passive/validation'
+import { DEFAULT_PASSIVE_CURRENCY, PASSIVE_TXN_TYPES } from '@/lib/passive/validation'
+import CurrencySelect from '@/components/CurrencySelect'
 
 export interface ExistingPassiveTransaction {
   id: number
   date: string
   type: string
+  currency: string
   amountNative: number
   notes: string | null
 }
@@ -19,13 +21,11 @@ function toDateInput(iso: string) {
 
 export default function PassiveTransactionForm({
   investmentId,
-  currency,
   existing,
   onSaved,
   onCancel,
 }: {
   investmentId: number
-  currency: string
   existing?: ExistingPassiveTransaction
   onSaved: () => void
   onCancel: () => void
@@ -33,6 +33,7 @@ export default function PassiveTransactionForm({
   const isEdit = !!existing
   const [type, setType] = useState(existing?.type || PASSIVE_TXN_TYPES[0])
   const [date, setDate] = useState(() => (existing ? toDateInput(existing.date) : new Date().toISOString().slice(0, 10)))
+  const [currency, setCurrency] = useState(existing?.currency || DEFAULT_PASSIVE_CURRENCY)
   const [amountNative, setAmountNative] = useState(existing?.amountNative != null ? String(existing.amountNative) : '')
   const [notes, setNotes] = useState(existing?.notes || '')
   const [error, setError] = useState('')
@@ -40,7 +41,7 @@ export default function PassiveTransactionForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const body = { type, date, amountNative: Number(amountNative), notes: notes || undefined }
+    const body = { type, date, currency, amountNative: Number(amountNative), notes: notes || undefined }
     const url = isEdit
       ? `/passive-investments/${investmentId}/transactions/${existing!.id}`
       : `/passive-investments/${investmentId}/transactions`
@@ -90,6 +91,12 @@ export default function PassiveTransactionForm({
             required
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
           />
+        </div>
+        <div>
+          <label htmlFor="passive-transaction-currency" className="block text-xs font-medium text-gray-600 mb-1">
+            Currency
+          </label>
+          <CurrencySelect id="passive-transaction-currency" value={currency} onChange={setCurrency} />
         </div>
         <div>
           <label htmlFor="passive-transaction-amount" className="block text-xs font-medium text-gray-600 mb-1">

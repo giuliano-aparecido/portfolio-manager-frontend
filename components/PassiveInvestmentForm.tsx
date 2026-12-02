@@ -5,6 +5,8 @@ import { apiFetch } from '@/lib/apiFetch'
 import { runApiAction } from '@/lib/apiAction'
 import { PASSIVE_TYPES } from '@/lib/passive/validation'
 import { CURRENCIES } from '@/lib/portfolio/validation'
+import { gainLossInputsFrom, toGainLossByCurrency } from '@/lib/passive/balances'
+import type { PassiveBalance } from '@/lib/passive/types'
 
 export interface ExistingPassiveInvestment {
   id: number
@@ -12,17 +14,17 @@ export interface ExistingPassiveInvestment {
   type: string
   currency: string
   notes: string | null
-  gainLossPct: number | null
-  gainLossUpdatedAt: string | null
 }
 
 export default function PassiveInvestmentForm({
   existing,
+  balances = [],
   onSaved,
   onCancel,
   onDeleted,
 }: {
   existing?: ExistingPassiveInvestment
+  balances?: PassiveBalance[]
   onSaved: () => void
   onCancel: () => void
   onDeleted?: () => void
@@ -32,14 +34,13 @@ export default function PassiveInvestmentForm({
   const [type, setType] = useState(existing?.type || PASSIVE_TYPES[0])
   const [currency, setCurrency] = useState(existing?.currency || CURRENCIES[0])
   const [notes, setNotes] = useState(existing?.notes || '')
-  const [gainLossPct, setGainLossPct] = useState(existing?.gainLossPct != null ? String(existing.gainLossPct) : '')
+  const [gainLossInputs, setGainLossInputs] = useState(() => gainLossInputsFrom(balances))
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const parsedGainLossPct = gainLossPct === '' ? null : Number(gainLossPct)
     setError('')
     setIsSubmitting(true)
     const ok = await runApiAction(
@@ -51,7 +52,7 @@ export default function PassiveInvestmentForm({
             type,
             currency,
             notes,
-            gainLossPct: Number.isFinite(parsedGainLossPct) ? parsedGainLossPct : null,
+            ...(isEdit && balances.length > 0 && { gainLossByCurrency: toGainLossByCurrency(gainLossInputs) }),
           }),
         }),
       { onError: setError, fallbackErrorMessage: 'Failed to save passive investment' }
@@ -130,27 +131,31 @@ export default function PassiveInvestmentForm({
             ))}
           </select>
         </div>
-        {isEdit && (
-          <div>
-            <label htmlFor="passive-investment-gain-loss-pct" className="block text-xs font-medium text-gray-600 mb-1">
-              Gain/Loss %
-            </label>
-            <input
-              id="passive-investment-gain-loss-pct"
-              type="number"
-              step="0.01"
-              value={gainLossPct}
-              onChange={(e) => setGainLossPct(e.target.value)}
-              placeholder="e.g. 5.3"
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-            />
-            {existing?.gainLossUpdatedAt ? (
-              <p className="text-[10px] text-gray-400 mt-1">Last updated: {existing.gainLossUpdatedAt.slice(0, 10)}</p>
-            ) : (
-              <p className="text-xs text-gray-400 mt-1">Leave blank if unknown — defaults to 0% (market value = cost basis).</p>
-            )}
-          </div>
-        )}
+        {isEdit &&
+          balances.map((balance) => (
+            <div key={balance.currency}>
+              <label
+                htmlFor={`passive-investment-gain-loss-pct-${balance.currency}`}
+                className="block text-xs font-medium text-gray-600 mb-1"
+              >
+                Gain/Loss % ({balance.currency})
+              </label>
+              <input
+                id={`passive-investment-gain-loss-pct-${balance.currency}`}
+                type="number"
+                step="0.01"
+                value={gainLossInputs[balance.currency] ?? ''}
+                onChange={(e) => setGainLossInputs({ ...gainLossInputs, [balance.currency]: e.target.value })}
+                placeholder="e.g. 5.3"
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              />
+              {balance.gainLossUpdatedAt ? (
+                <p className="text-[10px] text-gray-400 mt-1">Last updated: {balance.gainLossUpdatedAt.slice(0, 10)}</p>
+              ) : (
+                <p className="text-xs text-gray-400 mt-1">Leave blank if unknown — defaults to 0% (market value = cost basis).</p>
+              )}
+            </div>
+          ))}
         <div>
           <label htmlFor="passive-investment-notes" className="block text-xs font-medium text-gray-600 mb-1">
             Notes (optional)
