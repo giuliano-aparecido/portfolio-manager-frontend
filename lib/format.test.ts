@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmt, fmtOrDash, fmtPct, gainClass, historyCaption } from './format'
+import { fmt, fmtOrDash, fmtPct, gainClass, historyCaption, toDateInput } from './format'
 
 describe('fmt', () => {
   it('formats with Swiss thousands separators and 2 decimal places', () => {
@@ -60,5 +60,15 @@ describe('gainClass', () => {
 
   it('returns red for negative values', () => {
     expect(gainClass(-0.01)).toBe('text-red-700')
+  })
+})
+
+describe('toDateInput', () => {
+  it('keeps the calendar date of an ISO timestamp for a date input', () => {
+    expect(toDateInput('2026-03-15T00:00:00.000Z')).toBe('2026-03-15')
+  })
+
+  it('leaves a plain date unchanged', () => {
+    expect(toDateInput('2026-03-15')).toBe('2026-03-15')
   })
 })
