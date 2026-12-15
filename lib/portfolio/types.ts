@@ -43,3 +43,22 @@ export interface PortfolioRollup {
   // Days of history the XIRR rests on (to caveat a short one).
   xirrSpanDays: number | null
 }
+
+// A null amount or yield means no dividend data; 0 means a non-payer.
+export interface TickerDividend {
+  ticker: string
+  nativeCurrency: string
+  annualDividendPerShareNative: number | null
+  annualDividendNative: number | null
+  annualDividendCHF: number | null
+  dividendYieldPct: number | null
+}
+
+export interface PortfolioDividends {
+  tickers: TickerDividend[]
+  totalAnnualDividendCHF: number
+  portfolioDividendYieldPct: number | null
+  coveredPercent: number
+  uncoveredTickers: string[]
+  priceErrors: TickerPriceError[]
+}

@@ -6,8 +6,9 @@ export function fmtOrDash(n: number | null | undefined) {
   return n == null ? '—' : fmt(n)
 }
 
-/** Annualized return for display; null means "not meaningful" (e.g. under
- * 30 days of history), shown as an em dash rather than a misleading 0. */
+/** A percentage (a return or a dividend yield) for display; null means no
+ * meaningful value (e.g. under 30 days of history, or no dividend data),
+ * shown as an em dash rather than a misleading 0. */
 export function fmtPct(n: number | null | undefined) {
   return n == null ? '—' : `${fmt(n)} %`
 }
