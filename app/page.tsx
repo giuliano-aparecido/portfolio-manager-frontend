@@ -17,7 +17,7 @@ async function readRollupOrThrow(res: Response, label: string) {
   return body
 }
 
-const DIVIDEND_CARD_TOOLTIP = 'Securities only; forward 12-month dividend from Yahoo Finance. Display only.'
+const DIVIDEND_CARD_TOOLTIP = 'Securities only; dividends paid over the last 12 months (Yahoo Finance). Display only.'
 
 export default function OverviewPage() {
   const { status } = useSession()

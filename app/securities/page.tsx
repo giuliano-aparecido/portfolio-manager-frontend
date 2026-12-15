@@ -76,7 +76,7 @@ function formatDividendPerShare(dividend: TickerDividend | undefined) {
   return `${fmt(dividend.annualDividendPerShareNative)} ${dividend.nativeCurrency}`
 }
 
-const DIVIDEND_CARD_TOOLTIP = 'Forward 12-month dividend from Yahoo Finance for current holdings. Display only.'
+const DIVIDEND_CARD_TOOLTIP = 'Dividends paid over the last 12 months (Yahoo Finance) for current holdings. Display only.'
 
 export default function SecuritiesPage() {
   const { status } = useSession()
