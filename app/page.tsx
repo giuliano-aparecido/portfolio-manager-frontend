@@ -5,9 +5,19 @@ import { useSession } from 'next-auth/react'
 import Link from 'next/link'
 import { apiFetch } from '@/lib/apiFetch'
 import { fmt, fmtPct, gainClass, historyCaption } from '@/lib/format'
-import type { PortfolioRollup } from '@/lib/portfolio/types'
+import type { PortfolioDividends, PortfolioRollup } from '@/lib/portfolio/types'
+import { fetchPortfolioDividendsOrNull } from '@/lib/portfolio/fetchPortfolioDividends'
+import DividendSummaryCard from '@/components/DividendSummaryCard'
 import type { PassiveRollup } from '@/lib/passive/types'
 import { useAuthGatedEffect } from '@/lib/useAuthGatedEffect'
+
+async function readRollupOrThrow(res: Response, label: string) {
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `${label} request failed: ${res.status}`)
+  return body
+}
+
+const DIVIDEND_CARD_TOOLTIP = 'Securities only; forward 12-month dividend from Yahoo Finance. Display only.'
 
 export default function OverviewPage() {
   const { status } = useSession()
@@ -15,12 +25,22 @@ export default function OverviewPage() {
   const [passive, setPassive] = useState<PassiveRollup | null>(null)
   const [combinedXirrPct, setCombinedXirrPct] = useState<number | null>(null)
   const [combinedXirrSpanDays, setCombinedXirrSpanDays] = useState<number | null>(null)
+  const [dividends, setDividends] = useState<PortfolioDividends | null>(null)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
   useAuthGatedEffect(status, () => load(false))
 
   async function load(forceRefresh: boolean) {
+    const areRollupsLoaded = await loadRollups(forceRefresh)
+    if (!areRollupsLoaded) return
+    // Fetched after the rollups, without refresh: they just warmed the
+    // backend price/FX cache, so these reuse it instead of refetching.
+    await loadCombinedReturn()
+    await loadDividends()
+  }
+
+  async function loadRollups(forceRefresh: boolean) {
     setIsLoading(true)
     setError('')
     try {
@@ -29,33 +49,34 @@ export default function OverviewPage() {
         apiFetch(`/portfolio-rollup${suffix}`),
         apiFetch(`/passive-rollup${suffix}`),
       ])
-      const securitiesBody = await securitiesRes.json().catch(() => ({}))
-      const passiveBody = await passiveRes.json().catch(() => ({}))
-      if (!securitiesRes.ok) {
-        throw new Error(securitiesBody.error || `Securities request failed: ${securitiesRes.status}`)
-      }
-      if (!passiveRes.ok) {
-        throw new Error(passiveBody.error || `Passive investment request failed: ${passiveRes.status}`)
-      }
-      setSecurities(securitiesBody)
-      setPassive(passiveBody)
-      // Fetched after the rollups, without refresh: they just warmed the
-      // backend price/FX cache, so this reuses it instead of refetching.
-      // A failure here only hides the XIRR card - it must not blank the page.
-      try {
-        const combinedRes = await apiFetch('/combined-return')
-        const combinedBody = combinedRes.ok ? await combinedRes.json().catch(() => null) : null
-        setCombinedXirrPct(combinedBody?.xirrPct ?? null)
-        setCombinedXirrSpanDays(combinedBody?.xirrSpanDays ?? null)
-      } catch {
-        setCombinedXirrPct(null)
-        setCombinedXirrSpanDays(null)
-      }
+      setSecurities(await readRollupOrThrow(securitiesRes, 'Securities'))
+      setPassive(await readRollupOrThrow(passiveRes, 'Passive investment'))
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load overview')
+      return false
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // A failure here only hides the XIRR card - it must not blank the page.
+  async function loadCombinedReturn() {
+    try {
+      const combinedRes = await apiFetch('/combined-return')
+      const combinedBody = combinedRes.ok ? await combinedRes.json().catch(() => null) : null
+      setCombinedXirrPct(combinedBody?.xirrPct ?? null)
+      setCombinedXirrSpanDays(combinedBody?.xirrSpanDays ?? null)
+    } catch {
+      setCombinedXirrPct(null)
+      setCombinedXirrSpanDays(null)
+    }
+  }
+
+  async function loadDividends() {
+    const loadedDividends = await fetchPortfolioDividendsOrNull()
+    // A failed refresh keeps showing the last loaded dividends.
+    if (loadedDividends) setDividends(loadedDividends)
   }
 
   if (isLoading && !securities && !passive) {
@@ -105,7 +126,7 @@ export default function OverviewPage() {
         <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-md text-red-800 text-sm">{error}</div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
         {[
           ['Annual Return (XIRR)', combinedXirrPct, 'xirr'],
           ['Cost Basis', combinedCostBasisCHF, null],
@@ -136,6 +157,7 @@ export default function OverviewPage() {
             )}
           </div>
         ))}
+        <DividendSummaryCard dividends={dividends} tooltip={DIVIDEND_CARD_TOOLTIP} />
       </div>
 
       <div className="bg-white rounded-lg shadow overflow-x-auto mb-8">

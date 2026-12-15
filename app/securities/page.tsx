@@ -6,7 +6,10 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { apiFetch } from '@/lib/apiFetch'
-import { fmt, fmtPct, gainClass, historyCaption } from '@/lib/format'
+import { fmt, fmtOrDash, fmtPct, gainClass, historyCaption } from '@/lib/format'
+import type { PortfolioDividends, TickerDividend } from '@/lib/portfolio/types'
+import { fetchPortfolioDividendsOrNull } from '@/lib/portfolio/fetchPortfolioDividends'
+import DividendSummaryCard from '@/components/DividendSummaryCard'
 import InvestmentForm, { type ExistingTicker } from '@/components/InvestmentForm'
 import { useAuthGatedEffect, isDevOrAuthenticated } from '@/lib/useAuthGatedEffect'
 import { sortRows, useSortState } from '@/lib/sortRows'
@@ -63,14 +66,24 @@ interface PortfolioRollup {
   xirrSpanDays: number | null
 }
 
-type SortKey = 'ticker' | 'shares' | 'costBasis' | 'price' | 'marketValue' | 'unrealizedGL' | 'portfolio' | 'unrealizedGLPercent' | 'unrealizedGLPercentCHF'
+type SortKey =
+  | 'ticker' | 'shares' | 'costBasis' | 'price' | 'marketValue' | 'unrealizedGL' | 'portfolio'
+  | 'unrealizedGLPercent' | 'unrealizedGLPercentCHF' | 'dividendPerShare' | 'annualDividendCHF' | 'dividendYield'
 type DailyTableSortKey = 'ticker' | 'dailyChangePercent'
+
+function formatDividendPerShare(dividend: TickerDividend | undefined) {
+  if (dividend?.annualDividendPerShareNative == null) return '—'
+  return `${fmt(dividend.annualDividendPerShareNative)} ${dividend.nativeCurrency}`
+}
+
+const DIVIDEND_CARD_TOOLTIP = 'Forward 12-month dividend from Yahoo Finance for current holdings. Display only.'
 
 export default function SecuritiesPage() {
   const { status } = useSession()
   const router = useRouter()
   const [data, setData] = useState<PortfolioRollup | null>(null)
   const [registeredTickers, setRegisteredTickers] = useState<RegisteredTicker[]>([])
+  const [dividends, setDividends] = useState<PortfolioDividends | null>(null)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [showAddInvestment, setShowAddInvestment] = useState(false)
@@ -87,9 +100,18 @@ export default function SecuritiesPage() {
     if (!isDevOrAuthenticated(status) || autoRefreshInterval <= 0) return
     const interval = setInterval(() => load(false), autoRefreshInterval * 1000)
     return () => clearInterval(interval)
+    // load only uses state setters, so the interval may keep an earlier render's copy.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, autoRefreshInterval])
 
   async function load(forceRefresh: boolean) {
+    const isRollupLoaded = await loadRollup(forceRefresh)
+    if (!isRollupLoaded) return
+    await loadRegisteredTickers()
+    await loadDividends()
+  }
+
+  async function loadRollup(forceRefresh: boolean) {
     setIsLoading(true)
     setError('')
     try {
@@ -100,27 +122,37 @@ export default function SecuritiesPage() {
       }
       setData(body)
       setLastUpdated(new Date())
-
-      // The rollup only lists tickers that have transactions; /portfolio/tickers
-      // lists every registered investment, so a freshly-added one with no
-      // transactions yet is still shown (and clickable) below. Secondary
-      // data — its own try/catch so a failure (even a network-level
-      // rejection) can't blank the page the rollup already populated.
-      try {
-        const tickersRes = await apiFetch('/portfolio/tickers')
-        if (tickersRes.ok) {
-          setRegisteredTickers(await tickersRes.json().catch(() => []))
-        }
-      } catch (tickersErr) {
-        console.error('Registered-tickers load error:', tickersErr)
-      }
+      return true
     } catch (e) {
       const errorMsg = e instanceof Error ? e.message : 'Failed to load portfolio'
       console.error('Portfolio load error:', errorMsg)
       setError(errorMsg)
+      return false
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // The rollup only lists tickers that have transactions; /portfolio/tickers
+  // lists every registered investment, so a freshly-added one with no
+  // transactions yet is still shown (and clickable) below. Secondary
+  // data — its own try/catch so a failure (even a network-level
+  // rejection) can't blank the page the rollup already populated.
+  async function loadRegisteredTickers() {
+    try {
+      const tickersRes = await apiFetch('/portfolio/tickers')
+      if (tickersRes.ok) {
+        setRegisteredTickers(await tickersRes.json().catch(() => []))
+      }
+    } catch (tickersErr) {
+      console.error('Registered-tickers load error:', tickersErr)
+    }
+  }
+
+  async function loadDividends() {
+    const loadedDividends = await fetchPortfolioDividendsOrNull()
+    // A failed refresh keeps showing the last loaded dividends.
+    if (loadedDividends) setDividends(loadedDividends)
   }
 
   function handleCreated(ticker: string) {
@@ -141,6 +173,9 @@ export default function SecuritiesPage() {
       portfolio: (t) => t.marketValueCHF / total,
       unrealizedGLPercent: (t) => (t.costBasisNative > 0 ? (t.unrealizedGainNative / t.costBasisNative) * 100 : 0),
       unrealizedGLPercentCHF: (t) => (t.costBasisCHF > 0 ? (t.unrealizedGainCHF / t.costBasisCHF) * 100 : 0),
+      dividendPerShare: (t) => dividendsByTicker.get(t.ticker)?.annualDividendPerShareNative ?? null,
+      annualDividendCHF: (t) => dividendsByTicker.get(t.ticker)?.annualDividendCHF ?? null,
+      dividendYield: (t) => dividendsByTicker.get(t.ticker)?.dividendYieldPct ?? null,
     })
   }
 
@@ -152,6 +187,8 @@ export default function SecuritiesPage() {
       dailyChangePercent: (t) => t.dailyChangePercent,
     })
   }
+
+  const dividendsByTicker = new Map((dividends?.tickers ?? []).map((d) => [d.ticker, d]))
 
   const tickersWithTransactions = new Set([
     ...(data?.openTickers ?? []).map((t) => t.ticker),
@@ -247,7 +284,7 @@ export default function SecuritiesPage() {
 
       {data && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
             {[
               ['Annual Return (XIRR)', data.xirrPct, 'xirr'],
               ['Cost Basis', data.totalCostBasisCHF, null],
@@ -274,6 +311,7 @@ export default function SecuritiesPage() {
                 )}
               </div>
             ))}
+            <DividendSummaryCard dividends={dividends} tooltip={DIVIDEND_CARD_TOOLTIP} />
           </div>
 
           <CategoryBreakdown tickers={data.openTickers} />
@@ -347,6 +385,9 @@ export default function SecuritiesPage() {
                   <th className="px-4 py-3 text-right"><SortHeader label="Market Value (CHF)" active={sortKey === 'marketValue'} dir={sortDir} onClick={() => toggleSort('marketValue')} align="right" /></th>
                   <th className="px-4 py-3 text-right"><SortHeader label="Unrealized G/L (CHF)" active={sortKey === 'unrealizedGL'} dir={sortDir} onClick={() => toggleSort('unrealizedGL')} align="right" /></th>
                   <th className="px-4 py-3 text-right"><SortHeader label="Unrealized G/L % (CHF)" active={sortKey === 'unrealizedGLPercentCHF'} dir={sortDir} onClick={() => toggleSort('unrealizedGLPercentCHF')} align="right" /></th>
+                  <th className="px-4 py-3 text-right"><SortHeader label="Div/Share" active={sortKey === 'dividendPerShare'} dir={sortDir} onClick={() => toggleSort('dividendPerShare')} align="right" /></th>
+                  <th className="px-4 py-3 text-right"><SortHeader label="Annual Div. (CHF)" active={sortKey === 'annualDividendCHF'} dir={sortDir} onClick={() => toggleSort('annualDividendCHF')} align="right" /></th>
+                  <th className="px-4 py-3 text-right"><SortHeader label="Div. Yield %" active={sortKey === 'dividendYield'} dir={sortDir} onClick={() => toggleSort('dividendYield')} align="right" /></th>
                   <th className="px-4 py-3 text-right"><SortHeader label="Portfolio %" active={sortKey === 'portfolio'} dir={sortDir} onClick={() => toggleSort('portfolio')} align="right" /></th>
                 </tr>
               </thead>
@@ -355,6 +396,7 @@ export default function SecuritiesPage() {
                   const glPercent = t.costBasisNative > 0 ? (t.unrealizedGainNative / t.costBasisNative) * 100 : 0
                   const glPercentCHF = t.costBasisCHF > 0 ? (t.unrealizedGainCHF / t.costBasisCHF) * 100 : 0
                   const portfolioPercent = data.totalMarketValueCHF > 0 ? (t.marketValueCHF / data.totalMarketValueCHF) * 100 : 0
+                  const dividend = dividendsByTicker.get(t.ticker)
                   return (
                     <tr key={t.ticker} className="hover:bg-gray-50">
                       <td className="px-4 py-3 font-semibold text-blue-600">
@@ -374,6 +416,11 @@ export default function SecuritiesPage() {
                       <td className={`px-4 py-3 text-right font-mono font-semibold ${gainClass(glPercentCHF)}`}>
                         {glPercentCHF.toFixed(2)}%
                       </td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-900">
+                        {formatDividendPerShare(dividend)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-900">{fmtOrDash(dividend?.annualDividendCHF)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-900">{fmtPct(dividend?.dividendYieldPct)}</td>
                       <td className="px-4 py-3 text-right font-mono text-gray-900">
                         {portfolioPercent.toFixed(2)}%
                       </td>

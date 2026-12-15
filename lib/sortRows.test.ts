@@ -46,6 +46,31 @@ describe('sortRows', () => {
   })
 })
 
+describe('sortRows with missing values', () => {
+  interface SparseRow {
+    name: string
+    value: number | null
+  }
+
+  const sparseRows: SparseRow[] = [
+    { name: 'no-value-1', value: null },
+    { name: 'two', value: 2 },
+    { name: 'no-value-2', value: null },
+    { name: 'zero', value: 0 },
+  ]
+  const sparseAccessors = { value: (r: SparseRow) => r.value }
+
+  it('puts rows without a value last when ascending, in their original order', () => {
+    const names = sortRows(sparseRows, 'value', 'asc', sparseAccessors).map((r) => r.name)
+    expect(names).toEqual(['zero', 'two', 'no-value-1', 'no-value-2'])
+  })
+
+  it('puts rows without a value last when descending, in their original order', () => {
+    const names = sortRows(sparseRows, 'value', 'desc', sparseAccessors).map((r) => r.name)
+    expect(names).toEqual(['two', 'zero', 'no-value-1', 'no-value-2'])
+  })
+})
+
 describe('useSortState', () => {
   it('flips direction when toggling the same key', () => {
     const { result } = renderHook(() => useSortState<'a' | 'b'>('a'))
