@@ -16,7 +16,7 @@ export default function DividendSummaryCard({
   const coveredWholePercent = Math.floor(dividends?.coveredPercent ?? 0)
   return (
     <div className="bg-white rounded-lg shadow p-4" title={tooltip}>
-      <div className="text-xs text-gray-500 uppercase">Est. Annual Dividends</div>
+      <div className="text-xs text-gray-500 uppercase">Dividends (last 12 months)</div>
       <div className={`text-lg font-mono font-semibold ${dividends ? 'text-gray-900' : 'text-gray-400'}`}>
         {dividends ? `${fmt(dividends.totalAnnualDividendCHF)} CHF` : '—'}
       </div>

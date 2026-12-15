@@ -192,7 +192,7 @@ function holdingsRow(ticker: string) {
 }
 
 function dividendsCard() {
-  return screen.getByText('Est. Annual Dividends').parentElement!
+  return screen.getByText('Dividends (last 12 months)').parentElement!
 }
 
 function mockLoadWithFailingDividends(dividendsResponse: () => Promise<unknown>) {
@@ -248,7 +248,16 @@ describe('SecuritiesPage — dividends', () => {
     expect(within(holdingsRow('AMZN')).getAllByText('—')).toHaveLength(3)
   })
 
-  it('shows the estimated annual dividend total and portfolio yield in the summary card', async () => {
+  it('explains in the summary card tooltip that the total covers the last 12 months', async () => {
+    mockLoad({ rollup: ONE_HOLDING, dividends: portfolioDividends([tickerDividend('AMZN')]) })
+
+    render(<SecuritiesPage />)
+
+    await screen.findByText('123.45 CHF')
+    expect(dividendsCard()).toHaveAttribute('title', expect.stringContaining('last 12 months'))
+  })
+
+  it('shows the trailing 12-month dividend total and portfolio yield in the summary card', async () => {
     mockLoad({ rollup: ONE_HOLDING, dividends: portfolioDividends([tickerDividend('AMZN')]) })
 
     render(<SecuritiesPage />)

@@ -57,14 +57,23 @@ function mockLoad(dividendsResponse: () => Promise<unknown>) {
 }
 
 function dividendsCard() {
-  return screen.getByText('Est. Annual Dividends').parentElement!
+  return screen.getByText('Dividends (last 12 months)').parentElement!
 }
 
 beforeEach(() => {
   apiFetchMock.mockReset()
 })
 
-describe('OverviewPage — estimated annual dividends card', () => {
+describe('OverviewPage — trailing 12-month dividends card', () => {
+  it('explains in the card tooltip that the total covers the last 12 months', async () => {
+    mockLoad(() => Promise.resolve(jsonResponse(DIVIDENDS)))
+
+    render(<OverviewPage />)
+
+    await screen.findByText('123.45 CHF')
+    expect(dividendsCard()).toHaveAttribute('title', expect.stringContaining('last 12 months'))
+  })
+
   it('shows the securities dividend total and portfolio yield, reusing the cached dividends', async () => {
     mockLoad(() => Promise.resolve(jsonResponse(DIVIDENDS)))
 
